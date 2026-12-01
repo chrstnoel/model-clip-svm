@@ -31,7 +31,7 @@ class InventoryService:
         manifest_csv_path: Optional[str] = None,
         zip_images_path: Optional[str] = None,
         device: str = "cpu",
-        preload_catalog_size: int = 340
+        preload_catalog_size: int = 3400
     ):
         base_models = os.path.join(parent_dir, "models")
         base_data = os.path.join(parent_dir, "data")
@@ -64,6 +64,25 @@ class InventoryService:
         - Menyimpan produk ke feature store katalog aktif.
         """
         return self.system.admin_add_product(pil_image=image, product_title=title, product_id=product_id)
+
+    def learn_product(
+        self,
+        image: Image.Image,
+        title: str,
+        category: str,
+        product_id: Optional[str] = None
+    ) -> Dict[str, Any]:
+        """
+        Mendaftarkan produk baru dengan kategori yang ditentukan Admin,
+        lalu melatih ulang SVM Visual 512-dimensi agar langsung mengenali
+        produk tersebut saat user melakukan Search by Image.
+        """
+        return self.system.admin_learn_product(
+            pil_image=image,
+            product_title=title,
+            category=category,
+            product_id=product_id
+        )
 
     # -------------------------------------------------------------------------
     # 2. ALUR PENGGUNA: PENCARIAN SEMANTIK PRODUK (TEXT & IMAGE)

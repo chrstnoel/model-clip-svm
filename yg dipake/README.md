@@ -43,11 +43,13 @@ yg dipake/
 Karena file bobot model Machine Learning berukuran besar (> 40MB s.d. 577MB) dan tidak dapat dimasukkan langsung ke repositori GitHub, silakan unduh file bobot model melalui link Google Drive di bawah ini:
 
 * **Model CLIP Fine-Tuned (577 MB)**:  
-  👉 [Download model.safetensors via Google Drive](LINK_GOOGLE_DRIVE_CLIP_SAFETENSORS_ANDA)  
+  👉 [Download model.safetensors via Google Drive]
+  https://drive.google.com/file/d/1flxXz3z1tX8WUeev0g2TUUS8t87-Yiso/view?usp=drive_link
   *Simpan ke*: `yg dipake/models/model_clip_17cat_projection_head/model.safetensors`
 
 * **Model SVM Multimodal 1024-dim (47 MB)**:  
-  👉 [Download svm_multimodal_large_17cat.joblib via Google Drive](LINK_GOOGLE_DRIVE_SVM_JOBLIB_ANDA)  
+  👉 [Download svm_multimodal_large_17cat.joblib via Google Drive]
+  https://drive.google.com/file/d/1eYxkTW4nHO5-NKaluV5_NcYJ3WCVaDl7/view?usp=drive_link
   *Simpan ke*: `yg dipake/models/svm_multimodal_large_17cat.joblib`
 
 ---
@@ -124,4 +126,14 @@ Akses dokumentasi interaktif Swagger API di: `http://localhost:8000/docs`
 * **POST `/user/search-image`**: Menerima file upload foto produk dari pengguna untuk mencocokkan kemiripan visual vektor ke foto katalog.
 * **GET `/image/{product_id}`**: Endpoint untuk menampilkan foto fisik produk secara langsung.
 * **GET `/search-ui`**: Antarmuka web visual interaktif untuk menguji pencarian via Teks maupun Upload Foto produk secara langsung di browser.
-* **POST `/user/search`**: Menerima query teks pengguna, menerjemahkannya secara otomatis, mendeteksi kategori, dan mengembalikan Top-K produk paling cocok.
+
+---
+
+## ⚡ Fitur Penyempurnaan Rekomendasi Top-5 (Update Terbaru)
+
+Untuk memastikan rekomendasi **Top-5** tidak tercampur barang anomali (*false positives* lintas kategori):
+1. **Hybrid Multimodal Fusion**: Menggabungkan Cosine Similarity Visual (50%) + Semantic Text Matching pada judul katalog (50%), mencegah kekeliruan akibat kesamaan bentuk geometris semata.
+2. **Category-Aware Soft Reranking**: Memanfaatkan probabilitas model Multimodal SVM (17 kategori) sebagai *Bayesian Prior* (bobot hingga +35% untuk kategori yang cocok, meredam barang lintas kategori).
+3. **Prompt Ensembling**: Query teks diperkaya secara kontekstual menggunakan template OpenAI CLIP ritel (`"a product photo of..."`, `"a retail catalog item:..."`).
+4. **Smart Retail Translation & Normalization**: Normalisasi kata serapan ritel Indonesia (seperti "charger", "kabel", "gitar", "obeng") sebelum masuk ke encoder CLIP.
+5. **Disk Feature Store Caching (`.npy`)**: Vektor visual dan teks katalog disimpan di disk (`yg dipake/data/*.npy`) dengan *batch extraction*, mempercepat inisialisasi dari ~90 detik menjadi instan (< 1 detik).

@@ -44,12 +44,12 @@ def main():
 
     for i, query in enumerate(sample_queries, 1):
         print(f"\n[{i}] User mencari via teks: \"{query}\"")
-        res = system.user_search_by_text(query, top_k=3, auto_translate=True)
+        res = system.user_search_by_text(query, top_k=5, auto_translate=True)
         print(f"    🌐 Terjemahan Query  : \"{res['user_query_translated']}\"")
         print(f"    🎯 Kategori SVM      : {res['detected_category']['category']} ({res['detected_category']['confidence_pct']}%)")
-        print("    📦 Top Rekomendasi Foto Produk Ditemukan:")
+        print("    📦 Top-5 Rekomendasi Produk Ditemukan:")
         for prod in res['retrieved_products']:
-            print(f"       - Rank {prod['rank']} [{prod['match_percentage']}%]: {prod['title'][:60]}... (Kat: {prod['category']})")
+            print(f"       - Rank {prod['rank']} [{prod['match_percentage']}%]: {prod['title'][:65]}... (Kat: {prod['category']})")
 
     # ---------------------------------------------------------
     # UJI COBA 2: PENCARIAN DENGAN GAMBAR (IMAGE-TO-IMAGE)
@@ -64,11 +64,11 @@ def main():
             query_img_gitar = Image.open(io.BytesIO(f.read())).convert('RGB')
 
     print("[*] User mengunggah foto produk gitar/alat musik ke pencarian...")
-    img_res = system.user_search_by_image(query_img_gitar, top_k=3)
+    img_res = system.user_search_by_image(query_img_gitar, top_k=5)
     print(f"    🎯 Kategori Terdeteksi via SVM : {img_res['detected_category']['category']} ({img_res['detected_category']['confidence_pct']}%)")
-    print("    📦 Top Rekomendasi Produk dengan Kemiripan Vektor Visual Tertinggi:")
+    print("    📦 Top-5 Rekomendasi Produk dengan Kemiripan Vektor Visual Tertinggi:")
     for prod in img_res['retrieved_products']:
-        print(f"       - Rank {prod['rank']} [{prod['match_percentage']}% Match]: {prod['title'][:60]}... (ID: {prod['product_id']})")
+        print(f"       - Rank {prod['rank']} [{prod['match_percentage']}% Match]: {prod['title'][:65]}... (Kat: {prod['category']})")
     print("=" * 85)
 
 if __name__ == "__main__":

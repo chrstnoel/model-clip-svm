@@ -57,23 +57,23 @@ def main():
 
     for q in user_queries:
         print(f"\n[*] Pengguna mengetik query: \"{q}\"")
-        res_user = system.user_search_by_text(q, top_k=3, auto_translate=True)
+        res_user = system.user_search_by_text(q, top_k=5, auto_translate=True)
         print(f"  • Terjemahan Otomatis : \"{res_user['user_query_translated']}\"")
         print(f"  • Kategori Terdeteksi : {res_user['detected_category']['category']} ({res_user['detected_category']['confidence_pct']}%)")
-        print("  • Rekomendasi Foto Produk Ditemukan (Cosine Similarity CLIP):")
+        print("  • Rekomendasi Top-5 Produk Ditemukan (Hybrid CLIP + SVM Prior):")
         for prod in res_user['retrieved_products']:
-            print(f"     [{prod['match_percentage']}% Match] {prod['title'][:65]}... (ID: {prod['product_id']})")
+            print(f"     Rank {prod['rank']} [{prod['match_percentage']}% Match] {prod['title'][:60]}... (Kat: {prod['category']})")
 
     print("\n" + "=" * 85)
     print("--- 📷 ALUR 2B: DEMO PENGGUNA MENCARI VIA FOTO PRODUK (IMAGE-TO-IMAGE) ---")
     print("=" * 85)
 
     print("[*] Pengguna mengunggah foto produk gitar listrik dari galeri/kamera...")
-    res_img = system.user_search_by_image(sample_img, top_k=3)
+    res_img = system.user_search_by_image(sample_img, top_k=5)
     print(f"  • Kategori Visual Terdeteksi (SVM) : {res_img['detected_category']['category']} ({res_img['detected_category']['confidence_pct']}%)")
-    print("  • Produk dengan Kemiripan Vektor Visual Tertinggi di Database:")
+    print("  • Top-5 Produk dengan Kemiripan Tertinggi di Database:")
     for prod in res_img['retrieved_products']:
-        print(f"     [{prod['match_percentage']}% Match] {prod['title'][:65]}... (ID: {prod['product_id']})")
+        print(f"     Rank {prod['rank']} [{prod['match_percentage']}% Match] {prod['title'][:60]}... (Kat: {prod['category']})")
     print("=" * 85)
 
 if __name__ == "__main__":

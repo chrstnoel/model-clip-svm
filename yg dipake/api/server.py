@@ -44,7 +44,9 @@ def root():
         "catalog_size": service.get_catalog_count(),
         "endpoints": {
             "admin_ingestion": "POST /admin/add-product",
-            "user_search": "POST /user/search"
+            "admin_learn_product": "POST /admin/learn-product",
+            "user_search": "POST /user/search",
+            "user_search_image": "POST /user/search-image"
         }
     }
 
@@ -68,6 +70,24 @@ async def admin_add_product(
         raise HTTPException(status_code=400, detail=f"File gambar tidak valid: {str(e)}")
 
     res = service.add_product(image=pil_img, title=title, product_id=product_id)
+    return res
+
+@app.post("/admin/learn-product")
+async def admin_learn_product(
+    title: str = Form(..., description="Nama atau judul lengkap produk"),
+    category: str = Form(..., description="Kategori resmi produk (dipilih Admin)"),
+    product_id: str = Form(None, description="Kode ID produk opsional"),
+    image: UploadFile = File(..., description="Foto produk fisik")
+):
+    try:
+        contents = await image.read()
+        pil_img = Image.open(io.BytesIO(contents)).convert("RGB")
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"File gambar tidak valid: {str(e)}")
+
+    res = service.learn_product(image=pil_img, title=title, category=category, product_id=product_id)
+    if res.get("status") == "error":
+        raise HTTPException(status_code=400, detail=res.get("message"))
     return res
 
 @app.post("/user/search")
