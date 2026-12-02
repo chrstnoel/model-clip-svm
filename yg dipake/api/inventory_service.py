@@ -31,14 +31,16 @@ class InventoryService:
         manifest_csv_path: Optional[str] = None,
         zip_images_path: Optional[str] = None,
         device: str = "cpu",
-        preload_catalog_size: int = 3400
+        preload_catalog_size: Optional[int] = None
     ):
         base_models = os.path.join(parent_dir, "models")
         base_data = os.path.join(parent_dir, "data")
 
         self.clip_path = clip_weights_dir or os.path.join(base_models, "model_clip_17cat_projection_head")
-        self.svm_path = svm_model_path or os.path.join(base_models, "svm_multimodal_large_17cat.joblib")
-        self.manifest_path = manifest_csv_path or os.path.join(base_data, "manifest_3400.csv")
+        self.svm_path = svm_model_path or os.path.join(base_models, "svm_visual_512_17cat.joblib")
+        full_manifest = os.path.join(base_data, "manifest_full_46k.csv")
+        default_manifest = full_manifest if os.path.exists(full_manifest) else os.path.join(base_data, "manifest_3400.csv")
+        self.manifest_path = manifest_csv_path or default_manifest
         self.zip_path = zip_images_path or os.path.join(parent_dir, "..", "retail-products-classification.zip")
         if not os.path.exists(self.zip_path):
             self.zip_path = "retail-products-classification.zip"

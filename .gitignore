@@ -11,6 +11,8 @@
 # Model spesifik di direktori produksi
 yg dipake/models/model_clip_17cat_projection_head/model.safetensors
 yg dipake/models/svm_multimodal_large_17cat.joblib
+# Kecualikan model SVM 512-dim terbaru (ukurannya ringan ~4 MB, aman di-push langsung ke GitHub)
+!yg dipake/models/svm_visual_512_17cat.joblib
 
 # =============================================================================
 # 2. DATASET BERUKURAN BESAR & ARSIP ZIP (> 100MB)
@@ -49,3 +51,22 @@ desktop.ini
 Thumbs.db
 .DS_Store
 test.csv
+
+# =============================================================================
+# 6. SCRIPT TRAINING, HELPER PLOT & ARTIFAK EKSPERIMEN LOKAL (yg dipake)
+# =============================================================================
+yg dipake/hasil_training_svm_512/
+yg dipake/train_clip_17cat.py
+yg dipake/train_clip_17cat.ipynb
+yg dipake/train_svm_visual_512.py
+yg dipake/prepare_full_46k_catalog.py
+yg dipake/generate_separate_plots.py
+yg dipake/data/manifest_full_46k.csv
+yg dipake/data/manifest_clean_22k.csv
+yg dipake/data/manifest_clean_svm_16k.csv
+yg dipake/plots/04_svm_512_training_curves.png
+yg dipake/plots/05_svm_512_confusion_matrix_42k.png
+yg dipake/plots/06_svm_512_historical_comparison.png
+yg dipake/plots/08_svm_512_metrics_per_epoch.png
+yg dipake/reports/svm_512_training_history.json
+yg dipake/reports/svm_512_training_report.md

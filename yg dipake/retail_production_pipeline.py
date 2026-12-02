@@ -109,7 +109,7 @@ class RetailProductionSystem:
     def __init__(
         self,
         clip_weights_dir="yg dipake/models/model_clip_17cat_projection_head",
-        svm_model_path="yg dipake/models/svm_multimodal_large_17cat.joblib",
+        svm_model_path="yg dipake/models/svm_visual_512_17cat.joblib",
         manifest_csv_path="yg dipake/data/manifest_3400.csv",
         zip_images_path="retail-products-classification.zip",
         device="cpu",
@@ -124,22 +124,38 @@ class RetailProductionSystem:
         self.processor = CLIPProcessor.from_pretrained(clip_weights_dir)
         self.clip_model.eval()
 
-        # 2. Load Model SVM Multimodal (1024-dim) & SVM Visual (512-dim jika tersedia)
-        print(f"[*] Memuat Multimodal SVM dari: {svm_model_path}")
-        svm_bundle = joblib.load(svm_model_path)
-        self.svm_model = svm_bundle['model']
-        self.categories = svm_bundle['categories']
-        self.cat2idx = svm_bundle['cat2idx']
-        self.idx2cat = svm_bundle['idx2cat']
-
+        # 2. Load Model Utama SVM Visual 512-dimensi
+        import sys
+        _pipe_dir = os.path.dirname(os.path.abspath(__file__))
+        if _pipe_dir not in sys.path:
+            sys.path.insert(0, _pipe_dir)
         from admin_svm_trainer import AdminSVMTrainer
-        self.svm_512_path = os.path.join(os.path.dirname(svm_model_path), "svm_visual_512_17cat.joblib")
+
+        models_dir = os.path.dirname(svm_model_path)
+        self.svm_512_path = os.path.join(models_dir, "svm_visual_512_17cat.joblib")
+        if os.path.basename(svm_model_path) == "svm_visual_512_17cat.joblib":
+            self.svm_512_path = svm_model_path
+
         self.admin_svm_trainer = AdminSVMTrainer(self.svm_512_path)
         self.svm_visual_512 = None
+        self.svm_model = None
+
         if os.path.exists(self.svm_512_path):
             bundle_512 = joblib.load(self.svm_512_path)
             self.svm_visual_512 = bundle_512['model']
-            print(f"[✓] SVM Visual 512-dimensi dimuat dari: {self.svm_512_path}")
+            self.categories = bundle_512['categories']
+            self.cat2idx = bundle_512['cat2idx']
+            self.idx2cat = bundle_512['idx2cat']
+            print(f"[✓] Model Utama SVM 512-dimensi dimuat dari: {self.svm_512_path}")
+
+        legacy_1024_path = os.path.join(models_dir, "svm_multimodal_large_17cat.joblib")
+        if os.path.exists(legacy_1024_path):
+            svm_bundle = joblib.load(legacy_1024_path)
+            self.svm_model = svm_bundle['model']
+            if self.svm_visual_512 is None:
+                self.categories = svm_bundle['categories']
+                self.cat2idx = svm_bundle['cat2idx']
+                self.idx2cat = svm_bundle['idx2cat']
 
         self.custom_images = {}
 
@@ -347,15 +363,20 @@ class RetailProductionSystem:
         """
         v_img = self._extract_image_feature(pil_image)
         v_txt = self._extract_text_feature(product_title)
-        v_multi = np.concatenate([v_img, v_txt]).reshape(1, -1)
 
-        # Prediksi probabilitas SVM
-        probs = self.svm_model.predict_proba(v_multi)[0]
+        # Prediksi probabilitas kategori menggunakan model utama SVM 512-dim (fallback ke 1024-dim)
+        if self.svm_visual_512 is not None:
+            active_svm = self.svm_visual_512
+            probs = active_svm.predict_proba(v_img.reshape(1, -1))[0]
+        else:
+            active_svm = self.svm_model
+            v_multi = np.concatenate([v_img, v_txt]).reshape(1, -1)
+            probs = active_svm.predict_proba(v_multi)[0]
         top_indices = np.argsort(probs)[::-1]
 
         top_predictions = []
         for rank, idx in enumerate(top_indices[:3], 1):
-            cat_name = self._convert_label(self.svm_model.classes_[idx])
+            cat_name = self._convert_label(active_svm.classes_[idx])
             top_predictions.append({
                 "rank": rank,
                 "category": cat_name,
@@ -486,15 +507,20 @@ class RetailProductionSystem:
         # 1. Ekstraksi Fitur Teks dengan Prompt Ensembling
         q_feat = self._extract_text_ensemble_feature(query_en)
 
-        # 2. Estimasi Probabilitas Kategori via SVM
-        q_pseudo_multi = np.concatenate([q_feat, q_feat]).reshape(1, -1)
-        probs = self.svm_model.predict_proba(q_pseudo_multi)[0]
+        # 2. Estimasi Probabilitas Kategori via SVM 512-dim (atau fallback 1024-dim)
+        if self.svm_visual_512 is not None:
+            active_svm = self.svm_visual_512
+            probs = active_svm.predict_proba(q_feat.reshape(1, -1))[0]
+        else:
+            active_svm = self.svm_model
+            q_pseudo_multi = np.concatenate([q_feat, q_feat]).reshape(1, -1)
+            probs = active_svm.predict_proba(q_pseudo_multi)[0]
         top_indices = np.argsort(probs)[::-1]
 
         detected_cats = []
         cat_prob_map = {}
         for rank, idx in enumerate(top_indices, 1):
-            cat_name = self._convert_label(self.svm_model.classes_[idx])
+            cat_name = self._convert_label(active_svm.classes_[idx])
             prob_val = float(probs[idx])
             cat_prob_map[cat_name] = prob_val
             if rank <= 3:
@@ -516,26 +542,18 @@ class RetailProductionSystem:
         # Menambahkan bobot prior berdasarkan keyakinan kategori SVM
         top_cat_name = detected_cats[0]["category"]
         top_cat_prob = cat_prob_map.get(top_cat_name, 0.0)
-
-        final_scores = np.zeros(len(self.df_catalog), dtype=np.float32)
         top3_cats = {c["category"] for c in detected_cats[:3]}
 
-        for i, row in self.df_catalog.iterrows():
-            item_cat = str(row.get("clean_category", ""))
-            prob_for_cat = cat_prob_map.get(item_cat, 0.0)
-            
-            # Category multiplier: Produk di kategori yang cocok mendapat boost proporsional
-            if item_cat in top3_cats:
-                # Boost proporsional terhadap probabilitas aktual SVM (tidak memaksa +25% jika SVM ragu)
-                multiplier = 1.0 + (category_boost_weight * prob_for_cat)
-            else:
-                # Sedikit penalti jika probabilitas kategori < 2% dan keyakinan SVM tinggi
-                if prob_for_cat < 0.02 and top_cat_prob > 0.35:
-                    multiplier = 0.88
-                else:
-                    multiplier = 1.0
-
-            final_scores[i] = sim_hybrid[i] * multiplier
+        # Vectorized Soft Reranking (cepat untuk 46k+ produk)
+        cat_series = self.df_catalog["clean_category"].astype(str)
+        probs_arr = cat_series.map(cat_prob_map).fillna(0.0).to_numpy(dtype=np.float32)
+        in_top3 = cat_series.isin(top3_cats).to_numpy()
+        multipliers = np.ones(len(self.df_catalog), dtype=np.float32)
+        multipliers[in_top3] = 1.0 + (category_boost_weight * probs_arr[in_top3])
+        if top_cat_prob > 0.35:
+            penalize = (~in_top3) & (probs_arr < 0.02)
+            multipliers[penalize] = 0.88
+        final_scores = sim_hybrid * multipliers
 
         top_k_indices = np.argsort(final_scores)[::-1][:top_k]
 
@@ -591,10 +609,10 @@ class RetailProductionSystem:
         4. Category-Aware Reranking untuk memastikan barang satu fungsi mendapat prioritas tertinggi.
         5. Mengembalikan Top-K produk katalog terbaik.
         """
-        # 1. Ekstraksi vektor visual gambar query (512-dim normalized)
+        # 1. Ekstraksi vektor visual gambar query (512-dim normalized) via CLIP
         q_img_feat = self._extract_image_feature(query_image)
 
-        # 2. Prediksi probabilitas kategori visual query menggunakan SVM (utamakan SVM 512-dim murni)
+        # 2. Prediksi probabilitas kategori murni menggunakan SVM 512-dim dari embedding CLIP
         if self.svm_visual_512 is not None:
             active_svm = self.svm_visual_512
             probs = active_svm.predict_proba(q_img_feat.reshape(1, -1))[0]
@@ -617,33 +635,25 @@ class RetailProductionSystem:
                     "confidence_pct": round(prob_val * 100, 2)
                 })
 
-        # 3. Hitung Visual Cosine Similarity & Cross-Modal Similarity
+        # 3. Hitung Visual Cosine Similarity & Cross-Modal Similarity ke seluruh katalog
         sim_visual = np.dot(self.catalog_visual_embeddings, q_img_feat)
         sim_text = np.dot(self.catalog_text_embeddings, q_img_feat)
-
-        # Bobot visual 80% + 20% semantic cross-modal title alignment (utamakan kemiripan gambar murni)
         sim_hybrid = (0.80 * sim_visual) + (0.20 * sim_text)
 
-        # 4. Category-Aware Soft Reranking
+        # 4. Category-Aware Soft Reranking (Vectorized untuk 46k+ produk)
         top_cat_name = detected_cats[0]["category"]
         top_cat_prob = cat_prob_map.get(top_cat_name, 0.0)
         top3_cats = {c["category"] for c in detected_cats[:3]}
 
-        final_scores = np.zeros(len(self.df_catalog), dtype=np.float32)
-        for i, row in self.df_catalog.iterrows():
-            item_cat = str(row.get("clean_category", ""))
-            prob_for_cat = cat_prob_map.get(item_cat, 0.0)
-            
-            if item_cat in top3_cats:
-                # Boost proporsional terhadap probabilitas aktual SVM (tidak memaksa +25% jika SVM ragu)
-                multiplier = 1.0 + (category_boost_weight * prob_for_cat)
-            else:
-                if prob_for_cat < 0.02 and top_cat_prob > 0.35:
-                    multiplier = 0.90
-                else:
-                    multiplier = 1.0
-
-            final_scores[i] = sim_hybrid[i] * multiplier
+        cat_series = self.df_catalog["clean_category"].astype(str)
+        probs_arr = cat_series.map(cat_prob_map).fillna(0.0).to_numpy(dtype=np.float32)
+        in_top3 = cat_series.isin(top3_cats).to_numpy()
+        multipliers = np.ones(len(self.df_catalog), dtype=np.float32)
+        multipliers[in_top3] = 1.0 + (category_boost_weight * probs_arr[in_top3])
+        if top_cat_prob > 0.35:
+            penalize = (~in_top3) & (probs_arr < 0.02)
+            multipliers[penalize] = 0.90
+        final_scores = sim_hybrid * multipliers
 
         top_k_indices = np.argsort(final_scores)[::-1][:top_k]
 
